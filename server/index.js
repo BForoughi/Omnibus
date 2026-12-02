@@ -9,6 +9,7 @@ import { LibraryItem } from './models/libraryModel.js'
 import { Review } from './models/reviewModel.js'
 import path from "path"
 import { fileURLToPath } from "url";
+import rateLimit from "express-rate-limit";
 
 // .env variables
 // -------MongoDB-------
@@ -47,6 +48,44 @@ const PORT = process.env.PORT || 4000;
 const app = express();
 
 const KEY = process.env.API_KEY;
+
+// Rate limiting
+
+// Without it, every visitor looks like the same IP and the limiter breaks.
+app.set("trust proxy", 1);
+
+// Block known bots outright, even if they ignore robots.txt
+const blockedBots =
+  /meta-externalagent|meta-externalfetcher|facebookbot|facebookexternalhit|ahrefsbot|semrushbot|mj12bot|dotbot|gptbot|claudebot|anthropic-ai|claude-web|ccbot|bytespider|amazonbot|cohere-ai|diffbot/i;
+
+app.use((req, res, next) => {
+  const userAgent = req.get("user-agent") || "";
+  if (blockedBots.test(userAgent)) {
+    return res.status(403).send("Forbidden");
+  }
+  next();
+});
+
+// Limit how fast any single visitor can hit the API
+app.use(
+  "/api/",
+  rateLimit({
+    windowMs: 60 * 1000, // 1 minute
+    limit: 60, // 60 requests per minute per IP
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
+);
+
+app.use(
+  "/info",
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+  })
+);
 
 // -------------- Server setup ------------
 app.use(
